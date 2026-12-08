@@ -35,8 +35,10 @@ func NewRouter(cfg *config.Config, st *store.Store, archiveSvc *archive.Service,
 	// static files
 	mux.Handle("GET /static/", http.StripPrefix("/static", neuter(http.FileServer(http.Dir(staticDir)))))
 
-	// data files served from DataDir
-	mux.Handle("GET /data/", http.StripPrefix("/data/", dearrowThumbnail(neuter(http.FileServer(http.Dir(cfg.Archive.DataDir))), h.config.Dearrow)))
+	// data files served from DataDir.
+	// Video/audio/subtitle files are behind the watch authwall when
+	// [auth] require_auth_for_watch is set; images stay public.
+	mux.Handle("GET /data/", h.requireAuthForMedia(http.StripPrefix("/data/", dearrowThumbnail(neuter(http.FileServer(http.Dir(cfg.Archive.DataDir))), h.config.Dearrow))))
 
 	// auth pages (HTML)
 	mux.HandleFunc("GET /login", h.handleLoginPage)
@@ -55,7 +57,7 @@ func NewRouter(cfg *config.Config, st *store.Store, archiveSvc *archive.Service,
 
 	// API
 	mux.HandleFunc("GET /api/videos", h.handleAPIVideos)
-	mux.HandleFunc("GET /api/videos/{id}/download", h.handleDownload)
+	mux.HandleFunc("GET /api/videos/{id}/download", h.requireAuthForWatchAPI(h.handleDownload))
 	mux.HandleFunc("POST /api/videos/{id}/delete", h.requireAuthAPI(h.handleDeleteVideo, config.PermDelete))
 	mux.HandleFunc("GET /api/creators/{id}/videos", h.handleAPICreatorVideos)
 	mux.HandleFunc("POST /api/creators/{id}/delete", h.requireAuthAPI(h.handleDeleteCreator, config.PermDelete))

@@ -55,8 +55,17 @@ type ArchiveConfig struct {
 }
 
 type AuthConfig struct {
-	Mode         string `toml:"mode"`
+	Mode string `toml:"mode"`
 	PasswordHash string `toml:"password_hash"`
+
+	// RequireAuthForWatch puts video watching and downloading behind the
+	// authwall: the watch page renders a locked player for anonymous users
+	// (metadata, thumbnails and creator infos stay public) and video/audio/
+	// subtitle files under /data/ as well as the download endpoint require
+	// a logged-in session. Thumbnails and channel images stay public so
+	// browsing still works. Requires auth mode "password" or "oidc" to be
+	// useful.
+	RequireAuthForWatch bool `toml:"require_auth_for_watch"`
 
 	OIDCIssuer       string `toml:"oidc_issuer"`
 	OIDCClientID     string `toml:"oidc_client_id"`

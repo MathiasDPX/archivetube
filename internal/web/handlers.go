@@ -51,6 +51,9 @@ type VideoData struct {
 	SponsorBlock bool
 	SBSponsorMode   string
 	SBPromotionMode string
+	// Locked renders the player in locked state (authwall enabled and
+	// visitor not logged in) instead of the playable video element.
+	Locked bool
 }
 
 type ArchiveData struct {
@@ -216,6 +219,7 @@ func (h *handlers) handleVideo(w http.ResponseWriter, r *http.Request) {
 		SponsorBlock:    h.config.SponsorBlock.Enabled,
 		SBSponsorMode:   string(h.config.SponsorBlock.SponsorSegments),
 		SBPromotionMode: string(h.config.SponsorBlock.PromotionSegments),
+		Locked:          h.watchLocked(r),
 	})
 }
 

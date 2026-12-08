@@ -114,6 +114,92 @@ func (h *handlers) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// watchProtected reports whether video watching/downloading currently
+// requires authentication. It is only effective when an auth backend is
+// configured (password or oidc); with auth mode "none" there is nobody to
+// log in as, so the wall stays open.
+func (h *handlers) watchProtected() bool {
+	return h.config.Auth.RequireAuthForWatch && h.authEnabled()
+}
+
+// validAPIToken reports whether the request carries a known API key in the
+// Authorization header, regardless of its permissions. Any configured key
+// counts as authenticated for watching/downloading.
+func (h *handlers) validAPIToken(r *http.Request) bool {
+	bot, token := isBot(r)
+	if !bot {
+		return false
+	}
+	for _, c := range h.config.API {
+		if c.Key != "" && c.Key == token {
+			return true
+		}
+	}
+	return false
+}
+
+// publicMediaPath reports whether a /data/ path is safe to serve publicly
+// when the watch authwall is enabled. Image files (thumbnails, avatars,
+// banners, posters) stay public so browsing, search and embeds keep
+// working; everything else (video, audio, subtitles, info.json) is
+// considered watch content and requires authentication.
+func publicMediaPath(p string) bool {
+	lower := strings.ToLower(p)
+	for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg", ".ico", ".bmp"} {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// watchLocked reports whether the watch page must render its player in
+// locked state for this request: the authwall is enabled and the visitor
+// is not logged in. The page itself stays public (metadata, thumbnails,
+// creator infos) so browsing and embeds keep working; only playback and
+// downloading require authentication.
+func (h *handlers) watchLocked(r *http.Request) bool {
+	return h.watchProtected() && !isLoggedIn(r)
+}
+
+// requireAuthForWatchAPI guards the download endpoint: 401 unless the
+// caller has a session cookie or a valid API key when the authwall is
+// enabled. Stays open when the wall is disabled (historical behavior).
+func (h *handlers) requireAuthForWatchAPI(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.watchProtected() {
+			next(w, r)
+			return
+		}
+		if isLoggedIn(r) || h.validAPIToken(r) {
+			next(w, r)
+			return
+		}
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	}
+}
+
+// requireAuthForMedia guards /data/ file serving: image files stay public,
+// other files require a session cookie or a valid API key when the
+// authwall is enabled.
+func (h *handlers) requireAuthForMedia(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.watchProtected() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if publicMediaPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if isLoggedIn(r) || h.validAPIToken(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	})
+}
+
 // middleware for unauthenticated API requests
 func (h *handlers) requireAuthAPI(next http.HandlerFunc, requiredPermission config.ApiPermission) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

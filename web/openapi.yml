@@ -62,6 +62,10 @@ paths:
     get:
       tags: [videos]
       summary: Download the archived video file
+      description: |
+        Public by default. When `require_auth_for_watch` is enabled in the
+        server config, a logged-in session cookie or any valid API key is
+        required (401 otherwise).
       security: []
       parameters:
         - $ref: '#/components/parameters/YoutubeVideoId'
@@ -78,6 +82,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           description: Video not found
 
