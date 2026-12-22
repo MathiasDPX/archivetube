@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/MathiasDPX/archivetube/internal/config"
 	_ "github.com/duckdb/duckdb-go/v2"
@@ -135,12 +136,12 @@ func New(dbPath string, cfg *config.Config) (*Store, error) {
 
 	db, err := sql.Open("duckdb", dbPath)
 	if err != nil {
-		return nil, err
+		return nil, explainStorageVersionError(err)
 	}
 
 	if _, err := db.Exec(migrationSQL); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("running migrations: %w", err)
+		return nil, fmt.Errorf("running migrations: %w", explainStorageVersionError(err))
 	}
 
 	s := &Store{db: db, cfg: cfg}
@@ -177,6 +178,23 @@ func New(dbPath string, cfg *config.Config) (*Store, error) {
 
 func (s *Store) Close() error {
 	return s.db.Close()
+}
+
+// explainStorageVersionError adds remediation hints when the database file was
+// written by a newer DuckDB storage format than this binary can read. This
+// happens when a data directory was used by a DuckDB 2.x build (storage v69)
+// and the binary was later downgraded to DuckDB 1.5.x, which only reads v64-v68.
+func explainStorageVersionError(err error) error {
+	if err == nil || !strings.Contains(err.Error(), "version number") {
+		return err
+	}
+	return fmt.Errorf(`%w
+
+This database was created by a newer DuckDB storage format (v69, used by
+ArchiveTube builds with DuckDB 2.x). DuckDB 1.5.x cannot read it.
+Restore an archivetube.db backup taken before the upgrade, or convert the file
+with DuckDB 2.x using EXPORT DATABASE / IMPORT DATABASE with storage version
+v1.5.6`, err)
 }
 
 // checks if the file starts with the SQLite magic header
